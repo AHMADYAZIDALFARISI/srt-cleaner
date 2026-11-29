@@ -1,87 +1,95 @@
-# srt-cleaner
+# srt-cleaner (`srtclean`)
 
-Membersihkan file subtitle SRT. Membuang tag HTML, keterangan seperti
-`[MUSIK]`, label pembicara, baris duplikat, dan memperbaiki waktu yang
-tumpang tindih. Satu perintah, tanpa dependensi, tanpa internet.
+[![CI](https://github.com/AHMADYAZIDALFARISI/srt-cleaner/actions/workflows/ci.yml/badge.svg)](https://github.com/AHMADYAZIDALFARISI/srt-cleaner/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
-## Kenapa tool ini ada
+A **zero-dependency, offline Python CLI** to clean messy `.srt` subtitle files — stripping HTML/ASS tags, non-dialogue cues (`[MUSIC]`, `(sighs)`), uppercase speaker labels, consecutive duplicates, empty cues, and overlapping timestamps in one command.
 
-File SRT hasil unduhan jarang bersih. Biasanya isinya campuran tag
-`<i>`, keterangan bunyi, nama pembicara di depan kalimat, dan baris yang
-muncul dua kali. Membersihkannya satu per satu di editor teks itu
-pekerjaan yang membosankan dan gampang kelewat. Tool yang sudah ada
-umumnya hanya menangani satu jenis kotoran, atau berupa aplikasi web.
+## Problem Statement
 
-## Instalasi
+Downloaded SRT subtitles frequently mix formatting tags (`<i>`, `<font>`, `{...}`), sound-effect annotations, uppercase speaker prefixes, duplicate lines, and broken or overlapping timecodes. Cleaning these manually is tedious and error-prone, and many existing tools only fix a single issue or require uploading files to web apps.
 
-```sh
+`srtclean` handles the entire cleanup pipeline deterministically and offline using only the Python standard library.
+
+## Installation
+
+Requires **Python 3.9+** (zero external dependencies).
+
+```bash
+git clone https://github.com/AHMADYAZIDALFARISI/srt-cleaner.git
+cd srt-cleaner
 pip install .
 ```
 
-Butuh Python 3.9+. Tidak ada dependensi lain. Setelah instalasi, perintah
-yang tersedia adalah `srtclean`. Tanpa instalasi pun bisa:
-`python -m srtclean berkas.srt`.
+Or run directly from the repository root without installing:
 
-## Pakai
-
-```sh
-srtclean video.srt
-# menulis video.clean.srt dan mencetak ringkasan ke stderr
-
-srtclean video.srt -o bersih.srt --report
-srtclean video.srt --in-place   # timpa file asli
-srtclean video.srt --dry-run    # hanya laporan, tidak menulis file
+```bash
+python -m srtclean sample/messy.srt --dry-run
 ```
 
-## Aturan pembersihan
+## Usage
 
-- Tag HTML (`<i>`, `<font ...>`) dan tag gaya ASS (`{...}`) dibuang.
-  Entitas HTML (`&amp;` dan sejenisnya) diurai.
-- Segmen `[dalam kurung siku]` dibuang. Menurut konvensi subtitle, itu
-  deskripsi non-dialog: bunyi, musik, keterangan suasana.
-- Baris yang seluruhnya ada di dalam `(tanda kurung)` dibuang dengan
-  alasan yang sama. Tanda kurung di tengah kalimat dialog dipertahankan.
-- Label pembicara di awal baris (`BUDI: Halo`) dibuang kalau prefiksnya
-  huruf kapital atau angka, minimal 2 karakter. `Halo: apa kabar` tidak
-  dibuang, karena itu bukan label.
-- Cue yang kosong setelah dibersihkan dibuang.
-- Cue berurutan yang teksnya persis sama digabung, ujungnya mengikuti
-  cue yang paling akhir.
-- Waktu diperbaiki: diurutkan, durasi nol atau negatif dijadikan
-  1000 ms, tumpang tindih dipangkas dari cue sebelumnya.
-- Hasil ditulis ulang dengan penomoran berurutan, encoding UTF-8,
-  disertai ringkasan: berapa cue dibuang, digabung, dan diperbaiki.
+```bash
+# Write cleaned output to video.clean.srt and print a summary to stderr
+srtclean video.srt
 
-Tiap langkah bisa dimatikan: `--keep-tags`, `--keep-brackets`,
-`--keep-labels`, `--no-dedup`, `--no-timing`.
+# Specify output path and emit detailed JSON statistics to stdout
+srtclean video.srt -o clean.srt --report
 
-Kode keluar: `0` kalau berhasil, `2` kalau file tidak bisa dibaca atau
-ditulis, atau formatnya rusak (blok tanpa baris waktu yang valid).
+# Overwrite input file in place
+srtclean video.srt --in-place
 
-## Contoh
+# Preview cleanup statistics without writing any file
+srtclean video.srt --dry-run
+```
 
-File `sample/messy.srt` di repo ini sengaja dibuat kotor (tag, label,
-duplikat, waktu tumpang tindih, cue kosong). Menjalankannya:
+## Cleaning Rules & Flags
 
-```sh
+Each transformation can be selectively disabled:
+
+| Step | Default Behavior | Disable Flag |
+|---|---|---|
+| **Markup tags** | Strips HTML tags (`<i>`, `<font ...>`), ASS style tags (`{...}`), and unescapes HTML entities (`&amp;`). | `--keep-tags` |
+| **Non-dialogue cues** | Removes `[bracketed]` descriptions and full lines wrapped in `(parentheses)` while preserving inline parentheses inside dialogue. | `--keep-brackets` |
+| **Speaker labels** | Removes uppercase/numeric prefixes of 2+ chars (`BUDI: Hello`) while preserving normal dialogue colons (`Hello: how are you`). | `--keep-labels` |
+| **Deduplication** | Drops empty cues and merges identical consecutive cues (extending the end timestamp). | `--no-dedup` |
+| **Timing repair** | Sorts cues, extends zero/negative durations to `1000 ms`, trims overlapping end times, and renumbers cues sequentially as UTF-8. | `--no-timing` |
+
+- **Input encodings supported:** UTF-8 with BOM (`utf-8-sig`), UTF-8, and `cp1252` fallback.
+- **Exit codes:** `0` on success · `2` on invalid arguments (`--in-place` with `-o`), I/O error, or malformed SRT blocks.
+
+## Example
+
+The repository includes an intentionally messy fixture at `sample/messy.srt`:
+
+```bash
 srtclean sample/messy.srt --dry-run
 ```
 
-menghasilkan:
+Sample output:
 
-```
+```text
 Cue: 5 -> 3 (kosong dibuang: 1, digabung: 1, waktu diperbaiki: 1, tag HTML: 2, deskripsi [...]: 2, baris (...): 1, label pembicara: 2)
 ```
 
-## Keterbatasan
+## Testing
 
-- Tool ini tidak menerjemahkan dan tidak memeriksa ejaan. Isi dialog
-  tidak diubah, hanya unsur non-dialog yang dibuang.
-- Tidak memperbaiki kesalahan OCR atau sinkronisasi dari audio. Itu
-  butuh mendengarkan ulang rekamannya.
-- Aturan kurung mengikuti konvensi umum subtitle. Kalau filemu memakai
-  kurung untuk dialog sungguhan, pakai `--keep-brackets`.
+```bash
+python -m unittest discover -s tests -v
+```
 
-## Lisensi
+## Known Limitations
 
-MIT, lihat `LICENSE`.
+- Does **not** translate, spell-check, or alter dialogue wording — only removes non-dialogue noise and repairs structure/timings.
+- Cannot fix OCR typos or audio desynchronization.
+- If a subtitle intentionally uses brackets/parentheses for spoken dialogue, pass `--keep-brackets`.
+
+## License
+
+MIT — see [`LICENSE`](./LICENSE).
+
+---
+
+### Ringkasan (Bahasa Indonesia)
+
+`srt-cleaner` (`srtclean`) adalah CLI Python offline tanpa dependensi untuk membersihkan berkas subtitle `.srt` secara otomatis: membuang tag HTML/ASS, deskripsi non-dialog (`[MUSIK]`, baris `(...)`), label pembicara huruf kapital, cue kosong/duplikat, serta memperbaiki urutan dan waktu yang tumpang tindih.
